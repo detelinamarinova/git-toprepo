@@ -199,18 +199,18 @@ impl ConfiguredTopRepo {
             "may:worktree:.gittoprepo.user.toml",
         )?;
 
-        let pre_push_hook_path = Path::new(
-            git_command(directory)
+        let hooks_dir: std::path::PathBuf = {
+            let output = git_command(directory)
                 .args(["rev-parse", "--path-format=absolute", "--git-path", "hooks"])
                 .trace_command(crate::command_span!("git hash-object"))
-                .safe_output()?
+                .safe_output()?;
+            output
                 .check_success_with_stderr()
-                .context("Failed to rev-parse .git/hooks directory")?
-                .stdout
-                .to_str()?
-                .trim_newline_suffix(),
-        )
-        .join("pre-push");
+                .context("Failed to rev-parse .git/hooks directory")?;
+            let s = output.stdout.to_str()?.trim_newline_suffix().to_owned();
+            std::path::PathBuf::from(s)
+        };
+        let pre_push_hook_path = hooks_dir.join("pre-push");
         let pre_push_hook_content = &r#"
 #!/bin/sh
 # This is an optional hook to improve the error message when running 'git push' instead of 'git-toprepo push'.
@@ -224,6 +224,26 @@ exit 0
 "#[1..];
         crate::util::write_executable(&pre_push_hook_path, pre_push_hook_content)
             .with_context(|| format!("Failed to write {}", pre_push_hook_path.to_string_lossy()))?;
+
+        // On Windows, also write a .cmd variant to improve UX for native shells.
+        // Git for Windows can execute shell hooks, but a .cmd helps users who inspect hooks.
+        #[cfg(windows)]
+        {
+            let pre_push_cmd_path = hooks_dir.join("pre-push.cmd");
+            let pre_push_cmd_content = concat!(
+                "@echo off\r\n",
+                "if not \"%GIT_TOPREPO_ALLOW_PUSH%\"==\"1\" (\r\n",
+                "  echo ERROR: Please use 'git-toprepo push' instead of 'git push'.\r\n",
+                "  echo.\r\n",
+                "  echo If you really want to push without git-toprepo, use 'git push --no-verify' or 'set GIT_TOPREPO_ALLOW_PUSH=1'.\r\n",
+                "  exit /b 1\r\n",
+                ")\r\n",
+                "exit /b 0\r\n"
+            );
+            std::fs::write(&pre_push_cmd_path, pre_push_cmd_content).with_context(|| {
+                format!("Failed to write {}", pre_push_cmd_path.to_string_lossy())
+            })?;
+        }
 
         let result = {
             let (process, _span_guard) = git_command(directory)

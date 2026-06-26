@@ -14,6 +14,9 @@ use std::hash::Hash;
 use std::io::Write;
 use std::ops::Deref;
 use std::ops::DerefMut;
+// Only import Unix-specific extensions on Unix platforms to avoid Windows build failures.
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -329,21 +332,29 @@ where
 }
 
 /// Same as `std::fs::write` but sets the executable bit of the output file.
+// On Unix, set the executable bit. On Windows, just write the file.
+#[cfg(unix)]
 pub(crate) fn write_executable<P, C>(path: P, contents: C) -> std::io::Result<()>
 where
     P: AsRef<Path>,
     C: AsRef<[u8]>,
 {
-    if cfg!(windows) {
-        std::fs::write(path, contents)
-    } else {
-        let mut options = std::fs::OpenOptions::new();
-        options.create(true);
-        options.write(true);
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o755);
-        let mut file = options.open(path)?;
-        file.write_all(contents.as_ref())
-    }
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true);
+    options.write(true);
+    // 0o755 to match typical executable permissions on Unix.
+    options.mode(0o755);
+    let mut file = options.open(path)?;
+    file.write_all(contents.as_ref())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn write_executable<P, C>(path: P, contents: C) -> std::io::Result<()>
+where
+    P: AsRef<Path>,
+    C: AsRef<[u8]>,
+{
+    std::fs::write(path, contents)
 }
 
 /// Normalize a path in the abstract, without filesystem accesses.

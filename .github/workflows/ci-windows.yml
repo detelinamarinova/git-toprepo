@@ -1,0 +1,34 @@
+name: ci-windows
+on:
+  pull_request: {}
+  push:
+    branches:
+      - main
+
+jobs:
+  test-windows:
+    name: test (windows-latest)
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show rustup toolchain
+        shell: bash
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - name: Rustfmt
+        shell: bash
+        run: cargo fmt --all --check
+      - name: Clippy
+        shell: bash
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Build
+        shell: bash
+        run: cargo build --workspace --locked
+      - name: Test
+        shell: bash
+        run: cargo test --workspace
+      - name: Check for modified workspace
+        shell: bash
+        run: git add . && git diff --exit-code HEAD --

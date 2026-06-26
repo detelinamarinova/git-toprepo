@@ -62,6 +62,14 @@ TIP: For simplification, command lines like
 This is useful when copying commands straight from code review systems like
 Gerrit, GitHub or GitLab.
 
+## Windows Support
+
+git-toprepo builds and runs on Windows.
+
+- Requires Git for Windows in PATH.
+- Some Unix-shell-based integration tests are skipped on Windows; core functionality and unit tests still run.
+- During init/clone, a `pre-push` hook is installed. On Windows, a `pre-push.cmd` is also written to improve message clarity in native shells. You can bypass the guard with `git push --no-verify` or by setting `GIT_TOPREPO_ALLOW_PUSH=1`.
+
 #### git toprepo fetch
 `git toprepo fetch` is basically a replacement of
 `git fetch && git toprepo recombine`.

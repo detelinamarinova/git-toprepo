@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 mod fixtures;
 
 #[cfg(test)]
